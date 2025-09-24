@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Repetitive Script Injector (RSI)</title>
+  <style>
+    :root {
+      --bg: #0f172a; /* slate-900 */
+      --panel: #111827; /* gray-900 */
+      --muted: #1f2937; /* gray-800 */
+      --text: #e5e7eb; /* gray-200 */
+      --subtle: #9ca3af; /* gray-400 */
+      --accent: #22c55e; /* green-500 */
+      --accent-2: #60a5fa; /* blue-400 */
+      --warn: #fbbf24; /* amber-400 */
+      --err: #f87171; /* red-400 */
+      --border: #374151; /* gray-700 */
+      --focus: #93c5fd; /* blue-300 */
+      --shadow: rgba(0,0,0,0.5);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      color: var(--text);
+      background: radial-gradient(1200px 800px at 100% -10%, #172554, transparent),
+                  radial-gradient(1400px 700px at 0% 100%, #065f46, transparent),
+                  var(--bg);
+    }
+
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 16px; border-bottom: 1px solid var(--border);
+      background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0));
+      position: sticky; top: 0; z-index: 20; backdrop-filter: blur(4px);
+    }
+    header h1 { font-size: 18px; margin: 0; letter-spacing: 0.2px; }
+    header .right { display: flex; gap: 8px; align-items: center; }
+
+    .container {
+      padding: 16px; gap: 16px; display: grid;
+      grid-template-columns: 1fr 1fr 1fr; align-items: start;
+    }
+    @media (max-width: 900px) {
+      .container { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02));
+      border: 1px solid var(--border);
+      border-radius: 12px; padding: 12px; box-shadow: 0 10px 30px var(--shadow);
+    }
+
+    .panel h2 { font-size: 16px; margin: 0 0 8px; font-weight: 600; }
+    .sub { color: var(--subtle); font-size: 12px; margin-top: 2px; }
+
+    textarea, input[type="text"], input[type="number"], select {
+      width: 100%; box-sizing: border-box; color: var(--text);
+      background: #0b1021; border: 1px solid var(--border);
+      border-radius: 8px; padding: 10px; outline: none; font-size: 13px;
+    }
+    textarea:focus, input:focus, select:focus { border-color: var(--focus); box-shadow: 0 0 0 2px rgba(147,197,253,0.2); }
+    textarea.mono { font-family: var(--mono); }
+
+    .row { display: flex; gap: 8px; align-items: center; }
+    .row.wrap { flex-wrap: wrap; }
+
+    .btn {
+      background: linear-gradient(180deg, rgba(255,255,255,0.1), rgba(255,255,255,0));
+      color: var(--text); border: 1px solid var(--border);
+      padding: 8px 12px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 13px;
+    }
+    .btn:hover { border-color: var(--accent-2); }
+    .btn.primary { background: linear-gradient(180deg, rgba(34,197,94,0.25), rgba(34,197,94,0.1)); border-color: #15803d; }
+    .btn.warn { border-color: #7c2d12; background: linear-gradient(180deg, rgba(251,191,36,0.15), rgba(251,191,36,0.07)); }
+    .btn.ghost { background: transparent; }
+
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    .grid-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid-three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+
+    .rules {
+      border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+    }
+    .rules header, .rules .rowhead { display: grid; grid-template-columns: 160px 1fr 100px 100px 44px; gap: 6px; align-items: center; padding: 8px; background: #0b1021; border-bottom: 1px solid var(--border); font-weight: 600; font-size: 12px; color: var(--subtle); }
+    .rules .rowitem { display: grid; grid-template-columns: 160px 1fr 100px 100px 44px; gap: 6px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--border); background: rgba(255,255,255,0.02); }
+    .rules .rowitem:last-child { border-bottom: 0; }
+    .rules .draghandle { cursor: grab; color: var(--subtle); text-align: center; user-select: none; }
+    .rules .rowitem.dragging { opacity: 0.6; border: 1px dashed var(--focus); }
+
+    .badge { display: inline-block; padding: 2px 6px; border: 1px solid var(--border); border-radius: 999px; font-size: 11px; color: var(--subtle);
+      background: linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.03)); }
+
+    .help { font-size: 12px; color: var(--subtle); }
+
+    .footerbar { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin-top: 8px; }
+
+    .messages { min-height: 18px; font-size: 12px; color: var(--subtle); }
+    .messages .warn { color: var(--warn); }
+    .messages .err { color: var(--err); }
+
+    .pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--border); background: rgba(255,255,255,0.02); }
+
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+    dialog.modal { border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--text); padding: 12px; width: min(800px, 96vw); }
+    dialog::backdrop { background: rgba(0,0,0,0.5); backdrop-filter: blur(4px); }
+
+    .switch { position: relative; display: inline-block; width: 44px; height: 24px; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background: #374151; transition: .2s; border-radius: 999px; border: 1px solid var(--border); }
+    .slider:before { position: absolute; content: ""; height: 18px; width: 18px; left: 2px; bottom: 2px; background: #111827; border: 1px solid var(--border); transition: .2s; border-radius: 50%; }
+    .switch input:checked + .slider { background: #166534; }
+    .switch input:checked + .slider:before { transform: translateX(20px); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Repetitive Script Injector <span class="badge">Offline</span></h1>
+    <div class="right">
+      <span class="help">All logic runs locally. No network calls.</span>
+    </div>
+  </header>
+
+  <main class="container" aria-live="polite">
+    <!-- Template Panel -->
+    <section class="panel" aria-labelledby="tpl-title">
+      <h2 id="tpl-title">Template</h2>
+      <div class="sub">Use placeholders like {NAME}, {ID}. Escape literal braces with \\{ and \\}.</div>
+      <div style="margin-top:8px">
+        <label class="sr-only" for="template">Template</label>
+        <textarea id="template" class="mono" rows="16" placeholder="Enter base template here..."></textarea>
+      </div>
+      <div class="footerbar">
+        <div class="toolbar">
+          <button id="scanBtn" class="btn" type="button" title="Scan unique placeholders in the template">Scan Placeholders</button>
+          <span id="scanOut" class="help"></span>
+        </div>
+        <div class="toolbar">
+          <button id="clearTemplateBtn" class="btn ghost" type="button">Clear</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Configuration Panel -->
+    <section class="panel" aria-labelledby="cfg-title">
+      <h2 id="cfg-title">Configuration</h2>
+      <div class="sub">Define replacement rules. Rows are applied top-to-bottom; last rule wins.</div>
+
+      <div class="rules" style="margin-top:8px">
+        <div class="rowhead" role="row">
+          <div>From (placeholder without braces)</div>
+          <div>To (static)</div>
+          <div>Start</div>
+          <div>Step</div>
+          <div title="Drag to reorder" style="text-align:center">⇅</div>
+        </div>
+        <div id="rulesBody" aria-label="Rules list" role="list"></div>
+      </div>
+
+      <div class="footerbar" style="margin-top:8px">
+        <div class="toolbar">
+          <button id="addRuleBtn" class="btn" type="button">Add Rule</button>
+          <button id="clearRulesBtn" class="btn ghost" type="button">Clear Rules</button>
+          <button id="importRulesBtn" class="btn" type="button">Import</button>
+          <button id="exportRulesBtn" class="btn" type="button">Export</button>
+        </div>
+        <div class="messages" id="ruleMessages" aria-live="polite"></div>
+      </div>
+
+      <div class="panel" style="margin-top:12px">
+        <div class="grid-three">
+          <div>
+            <label for="repeats">Repeats</label>
+            <input id="repeats" type="number" min="1" step="1" value="3" />
+          </div>
+          <div>
+            <label for="separator">Separator</label>
+            <select id="separator">
+              <option value="nl">New line (\n)</option>
+              <option value="blank">Blank line</option>
+              <option value="custom">Custom</option>
+            </select>
+          </div>
+          <div id="customSepWrap" style="display:none">
+            <label for="customSep">Custom separator</label>
+            <input id="customSep" type="text" placeholder="," />
+          </div>
+        </div>
+        <div class="row" style="margin-top:8px; justify-content: space-between;">
+          <div class="pill">
+            <label class="switch" title="Live preview">
+              <input id="liveToggle" type="checkbox" checked />
+              <span class="slider"></span>
+            </label>
+            <span>Live Preview</span>
+          </div>
+          <div class="toolbar">
+            <button id="generateBtn" class="btn primary" type="button" title="Generate results when Live Preview is off">Generate</button>
+          </div>
+        </div>
+        <div id="globalMessages" class="messages" aria-live="polite" style="margin-top:6px"></div>
+      </div>
+    </section>
+
+    <!-- Results Panel -->
+    <section class="panel" aria-labelledby="res-title">
+      <h2 id="res-title">Results</h2>
+      <div class="sub">The expanded text appears here. Copy or download the exact content.</div>
+      <div style="margin-top:8px">
+        <label class="sr-only" for="results">Results</label>
+        <textarea id="results" class="mono" rows="16" readonly></textarea>
+      </div>
+      <div class="footerbar">
+        <div class="toolbar">
+          <button id="copyBtn" class="btn" type="button">Copy</button>
+          <button id="downloadBtn" class="btn" type="button">Download .txt</button>
+        </div>
+        <div class="help" id="sizeInfo"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Import/Export Modal -->
+  <dialog id="jsonModal" class="modal" aria-labelledby="jsonModalTitle">
+    <h3 id="jsonModalTitle" style="margin:0 0 8px">Import / Export Rules JSON</h3>
+    <div class="sub">Array of objects with keys: from, to, start, step</div>
+    <textarea id="jsonArea" class="mono" rows="12" style="margin-top:8px"></textarea>
+    <div class="row" style="justify-content:flex-end; gap:8px; margin-top:8px">
+      <button id="modalCancelBtn" class="btn" type="button">Close</button>
+      <button id="modalImportBtn" class="btn primary" type="button">Import</button>
+    </div>
+  </dialog>
+
+  <script>
+    // ---------- Utilities ----------
+    const $ = (sel, el=document) => el.querySelector(sel);
+    const $$ = (sel, el=document) => Array.from(el.querySelectorAll(sel));
+    const debounce = (fn, ms=250) => { let t; return (...args)=>{ clearTimeout(t); t=setTimeout(()=>fn(...args), ms); }; };
+    const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+    // ---------- State ----------
+    const state = {
+      template: '',
+      rules: [], // [{from, to, start, step}]
+      repeats: 3,
+      separator: { type: 'blank', custom: '' },
+      live: true,
+    };
+
+    const els = {
+      template: $('#template'),
+      scanBtn: $('#scanBtn'),
+      scanOut: $('#scanOut'),
+      clearTemplateBtn: $('#clearTemplateBtn'),
+      rulesBody: $('#rulesBody'),
+      addRuleBtn: $('#addRuleBtn'),
+      clearRulesBtn: $('#clearRulesBtn'),
+      importRulesBtn: $('#importRulesBtn'),
+      exportRulesBtn: $('#exportRulesBtn'),
+      ruleMessages: $('#ruleMessages'),
+      repeats: $('#repeats'),
+      separator: $('#separator'),
+      customSepWrap: $('#customSepWrap'),
+      customSep: $('#customSep'),
+      liveToggle: $('#liveToggle'),
+      generateBtn: $('#generateBtn'),
+      globalMessages: $('#globalMessages'),
+      results: $('#results'),
+      copyBtn: $('#copyBtn'),
+      downloadBtn: $('#downloadBtn'),
+      sizeInfo: $('#sizeInfo'),
+      jsonModal: $('#jsonModal'),
+      jsonArea: $('#jsonArea'),
+      modalCancelBtn: $('#modalCancelBtn'),
+      modalImportBtn: $('#modalImportBtn'),
+    };
+
+    // ---------- Local Storage ----------
+    const LS_KEY = 'rsi_state_v1';
+    function persistState() {
+      try {
+        const toSave = JSON.stringify(state);
+        localStorage.setItem(LS_KEY, toSave);
+      } catch (e) { /* ignore */ }
+    }
+    const persistStateDebounced = debounce(persistState, 300);
+
+    function restoreState() {
+      try {
+        const raw = localStorage.getItem(LS_KEY);
+        if (!raw) return false;
+        const obj = JSON.parse(raw);
+        if (obj && typeof obj === 'object') {
+          Object.assign(state, obj);
+          return true;
+        }
+      } catch (e) { /* ignore */ }
+      return false;
+    }
+
+    // ---------- Rules UI ----------
+    function ruleRowTemplate(rule, idx) {
+      const id = `r${Date.now()}_${Math.random().toString(36).slice(2,8)}`;
+      return { id, html: `
+        <div class="rowitem" role="listitem" draggable="true" data-id="${id}">
+          <input type="text" class="from" placeholder="NAME" aria-label="From" value="${rule.from ?? ''}" />
+          <input type="text" class="to" placeholder="Alice" aria-label="To" value="${rule.to ?? ''}" />
+          <input type="number" class="start" placeholder="0" aria-label="Start" value="${rule.start ?? ''}" />
+          <input type="number" class="step" placeholder="1" aria-label="Step" value="${rule.step ?? ''}" />
+          <div class="draghandle" title="Drag to reorder">⋮⋮</div>
+        </div>` };
+    }
+
+    function renderRules() {
+      els.rulesBody.innerHTML = '';
+      state.rules.forEach((r) => {
+        const { id, html } = ruleRowTemplate(r);
+        const wrapper = document.createElement('div');
+        wrapper.innerHTML = html.trim();
+        const node = wrapper.firstElementChild;
+        node.dataset.id = id;
+        els.rulesBody.appendChild(node);
+      });
+      attachRuleRowEvents();
+      validateRulesAndShow();
+    }
+
+    function getRulesFromDOM() {
+      const rows = $$('.rowitem', els.rulesBody);
+      return rows.map(row => ({
+        from: $('.from', row).value.trim(),
+        to: $('.to', row).value,
+        start: parseNumberOrNull($('.start', row).value),
+        step: parseNumberOrNull($('.step', row).value),
+      }));
+    }
+
+    function parseNumberOrNull(v) {
+      if (v === '' || v === null || v === undefined) return undefined;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : undefined;
+    }
+
+    function attachRuleRowEvents() {
+      // Input change handlers
+      $$('.rowitem', els.rulesBody).forEach(row => {
+        row.addEventListener('input', onRuleChanged);
+      });
+      // Drag & drop
+      let dragEl = null;
+      els.rulesBody.addEventListener('dragstart', (e) => {
+        const target = e.target.closest('.rowitem');
+        if (!target) return;
+        dragEl = target; target.classList.add('dragging');
+        e.dataTransfer.effectAllowed = 'move';
+      });
+      els.rulesBody.addEventListener('dragend', () => {
+        if (dragEl) dragEl.classList.remove('dragging');
+        dragEl = null; persistRulesFromDOM(); maybeUpdate();
+      });
+      els.rulesBody.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        const after = getDragAfterElement(els.rulesBody, e.clientY);
+        const dragging = $('.rowitem.dragging', els.rulesBody);
+        if (!dragging) return;
+        if (after == null) {
+          els.rulesBody.appendChild(dragging);
+        } else {
+          els.rulesBody.insertBefore(dragging, after);
+        }
+      });
+    }
+
+    function getDragAfterElement(container, y) {
+      const elsArr = [...container.querySelectorAll('.rowitem:not(.dragging)')];
+      return elsArr.reduce((closest, child) => {
+        const box = child.getBoundingClientRect();
+        const offset = y - box.top - box.height / 2;
+        if (offset < 0 && offset > closest.offset) {
+          return { offset, element: child };
+        } else {
+          return closest;
+        }
+      }, { offset: Number.NEGATIVE_INFINITY }).element;
+    }
+
+    function persistRulesFromDOM() {
+      state.rules = getRulesFromDOM();
+      persistStateDebounced();
+      validateRulesAndShow();
+    }
+
+    function onRuleChanged() {
+      persistRulesFromDOM();
+      maybeUpdate();
+    }
+
+    function addRule(rule = { from: '', to: '', start: undefined, step: undefined }) {
+      state.rules.push(rule);
+      renderRules();
+      persistStateDebounced();
+    }
+
+    function clearRules() {
+      state.rules = [];
+      renderRules();
+      persistState();
+      maybeUpdate();
+    }
+
+    function validateRules(rules) {
+      const warnings = [];
+      const seen = new Map();
+      rules.forEach((r, idx) => {
+        if (!r.from) return;
+        const key = r.from.toLowerCase();
+        if (seen.has(key)) {
+          warnings.push(`Duplicate From "${r.from}" at rows ${seen.get(key)+1} and ${idx+1}; last rule wins.`);
+        }
+        seen.set(key, idx);
+        const startBad = r.start !== undefined && !Number.isFinite(Number(r.start));
+        const stepBad  = r.step  !== undefined && !Number.isFinite(Number(r.step));
+        if (startBad || stepBad) warnings.push(`Non-numeric Start/Step on row ${idx+1} will be coerced.`);
+      });
+      return { valid: true, warnings };
+    }
+
+    function validateRulesAndShow() {
+      const { warnings } = validateRules(getRulesFromDOM());
+      if (warnings.length) {
+        els.ruleMessages.innerHTML = warnings.map(w => `<span class="warn">⚠ ${w}</span>`).join('<br/>');
+      } else {
+        els.ruleMessages.textContent = '';
+      }
+    }
+
+    // ---------- Placeholder scanning ----------
+    function scanPlaceholders(template) {
+      // Match unescaped {NAME} patterns, ignoring \{NAME\}
+      const results = new Set();
+      const re = /(^|[^\\])\{([A-Za-z0-9_ -]+)\}/g; // capture group 2 is name
+      let m;
+      while ((m = re.exec(template)) !== null) {
+        const name = m[2].trim();
+        if (name) results.add(name);
+      }
+      return Array.from(results);
+    }
+
+    // ---------- Replacement engine ----------
+    function preprocessEscapes(s) {
+      // Replace \{ and \} with sentinels so they survive regex replacement
+      return s.replace(/\\\{/g, '\uE000').replace(/\\\}/g, '\uE001');
+    }
+    function postprocessEscapes(s) {
+      return s.replace(/\uE000/g, '{').replace(/\uE001/g, '}');
+    }
+
+    function expandOnce(template, rules, repeatIndex) {
+      let temp = preprocessEscapes(template);
+      for (const rule of rules) {
+        const name = rule.from ?? '';
+        if (!name) continue;
+        const pattern = new RegExp('\\{' + escapeRegExp(name) + '\\}', 'gi');
+        const hasNumeric = (rule.start !== undefined) || (rule.step !== undefined);
+        if (hasNumeric) {
+          const start = Number.isFinite(Number(rule.start)) ? Number(rule.start) : 0;
+          const step  = Number.isFinite(Number(rule.step))  ? Number(rule.step)  : 1;
+          const value = start + repeatIndex * step;
+          temp = temp.replace(pattern, String(value));
+        } else {
+          const to = rule.to != null ? String(rule.to) : '';
+          temp = temp.replace(pattern, to);
+        }
+      }
+      return postprocessEscapes(temp);
+    }
+
+    function getSeparator() {
+      const type = state.separator.type;
+      if (type === 'nl') return '\n';
+      if (type === 'blank') return '\n\n';
+      if (type === 'custom') return state.separator.custom ?? '';
+      return '\n';
+    }
+
+    function generateResults(template, rules, repeats) {
+      const msgs = [];
+      let tpl = String(template ?? '');
+      if (!tpl.trim()) {
+        throw new Error('Template cannot be empty.');
+      }
+      let reps = parseInt(repeats, 10);
+      if (!Number.isFinite(reps) || reps < 1) {
+        reps = 1; msgs.push('Repeats coerced to 1.');
+      }
+
+      // Coerce numeric fields and warn
+      const coRules = rules.map((r, i) => {
+        const out = { from: r.from ?? '', to: r.to ?? '', start: r.start, step: r.step };
+        if (r.start !== undefined && !Number.isFinite(Number(r.start))) { out.start = 0; msgs.push(`Row ${i+1}: Start coerced to 0.`); }
+        if (r.step  !== undefined && !Number.isFinite(Number(r.step)))  { out.step  = 1; msgs.push(`Row ${i+1}: Step coerced to 1.`); }
+        return out;
+      });
+
+      const results = [];
+      for (let i = 0; i < reps; i++) {
+        results.push(expandOnce(tpl, coRules, i));
+      }
+      const sep = getSeparator();
+      let out = results.join(sep);
+      return { text: out, warnings: msgs };
+    }
+
+    // ---------- Export helpers ----------
+    async function copyToClipboard(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch (e) {
+        alert('Copy failed');
+      }
+    }
+
+    function downloadText(filename, text) {
+      const blob = new Blob([text], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename; a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // ---------- UI wiring ----------
+    function updateSizeInfo(text) {
+      const bytes = new Blob([text]).size;
+      const mb = bytes / (1024*1024);
+      let msg = `${bytes.toLocaleString()} bytes`;
+      if (mb > 10) {
+        msg += ' — Warning: output > 10MB, downloads may be slow.';
+      }
+      els.sizeInfo.textContent = msg;
+    }
+
+    function updateResults(force=false) {
+      const live = state.live;
+      if (!live && !force) return;
+      els.globalMessages.textContent = '';
+      try {
+        const rules = getRulesFromDOM();
+        const { text, warnings } = generateResults(els.template.value, rules, els.repeats.value);
+        els.results.value = text;
+        updateSizeInfo(text);
+        if (warnings.length) {
+          els.globalMessages.innerHTML = warnings.map(w => `<span class="warn">⚠ ${w}</span>`).join('<br/>');
+        }
+      } catch (e) {
+        els.results.value = '';
+        els.globalMessages.innerHTML = `<span class="err">✖ ${e.message}</span>`;
+        updateSizeInfo('');
+      }
+    }
+
+    const maybeUpdate = debounce(() => updateResults(false), 150);
+
+    function applySeparatorUI() {
+      const v = els.separator.value;
+      state.separator.type = v;
+      els.customSepWrap.style.display = (v === 'custom') ? '' : 'none';
+    }
+
+    function setDefaultsIfEmpty() {
+      if (!state.template) {
+        state.template = 'Hello {NAME} (ID: {ID}) — Run #{RUN}';
+      }
+      if (!state.rules || !state.rules.length) {
+        state.rules = [
+          { from: 'NAME', to: 'Alice' },
+          { from: 'ID', start: 1000, step: 5 },
+          { from: 'RUN', start: 1, step: 1 },
+        ];
+      }
+      if (!state.separator) state.separator = { type: 'blank', custom: '' };
+      if (state.repeats == null) state.repeats = 3;
+      if (state.live == null) state.live = true;
+    }
+
+    function syncStateToUI() {
+      els.template.value = state.template;
+      els.repeats.value = state.repeats;
+      els.separator.value = state.separator.type || 'nl';
+      els.customSep.value = state.separator.custom || '';
+      els.liveToggle.checked = !!state.live;
+      renderRules();
+      applySeparatorUI();
+    }
+
+    function syncUIToState() {
+      state.template = els.template.value;
+      state.repeats = parseInt(els.repeats.value, 10) || 1;
+      state.separator = { type: els.separator.value, custom: els.customSep.value };
+      state.live = els.liveToggle.checked;
+      state.rules = getRulesFromDOM();
+    }
+
+    function openExportModal() {
+      const payload = JSON.stringify(getRulesFromDOM(), null, 2);
+      els.jsonArea.value = payload;
+      els.jsonModal.showModal();
+    }
+    function openImportModal() {
+      els.jsonArea.value = '[\n  { "from": "NAME", "to": "Alice" }\n]';
+      els.jsonModal.showModal();
+    }
+
+    function handleImportJson() {
+      try {
+        const arr = JSON.parse(els.jsonArea.value);
+        if (!Array.isArray(arr)) throw new Error('JSON must be an array of rules');
+        state.rules = arr.map(r => ({ from: r.from ?? '', to: r.to ?? '', start: r.start, step: r.step }));
+        renderRules(); persistState(); maybeUpdate(); els.jsonModal.close();
+      } catch (e) {
+        alert('Import failed: ' + e.message);
+      }
+    }
+
+    // ---------- Event bindings ----------
+    function bindEvents() {
+      els.template.addEventListener('input', () => { state.template = els.template.value; persistStateDebounced(); maybeUpdate(); });
+      els.clearTemplateBtn.addEventListener('click', () => { els.template.value=''; state.template=''; persistState(); maybeUpdate(); });
+
+      els.scanBtn.addEventListener('click', () => {
+        const names = scanPlaceholders(els.template.value);
+        if (!names.length) { els.scanOut.textContent = 'No placeholders found.'; return; }
+        els.scanOut.textContent = `Found: ${names.join(', ')}`;
+      });
+
+      els.addRuleBtn.addEventListener('click', () => addRule());
+      els.clearRulesBtn.addEventListener('click', clearRules);
+      els.importRulesBtn.addEventListener('click', openImportModal);
+      els.exportRulesBtn.addEventListener('click', openExportModal);
+
+      els.repeats.addEventListener('input', () => { persistStateDebounced(); maybeUpdate(); });
+      els.separator.addEventListener('change', () => { applySeparatorUI(); persistStateDebounced(); maybeUpdate(); });
+      els.customSep.addEventListener('input', () => { persistStateDebounced(); maybeUpdate(); });
+
+      els.liveToggle.addEventListener('change', () => { state.live = els.liveToggle.checked; persistStateDebounced(); updateResults(true); });
+      els.generateBtn.addEventListener('click', () => updateResults(true));
+
+      els.copyBtn.addEventListener('click', () => copyToClipboard(els.results.value));
+      els.downloadBtn.addEventListener('click', () => downloadText('RSI_output.txt', els.results.value));
+
+      els.modalCancelBtn.addEventListener('click', () => els.jsonModal.close());
+      els.modalImportBtn.addEventListener('click', handleImportJson);
+
+      window.addEventListener('beforeunload', () => { syncUIToState(); persistState(); });
+    }
+
+    // ---------- Init ----------
+    (function init() {
+      const had = restoreState();
+      if (!had) setDefaultsIfEmpty();
+      syncStateToUI();
+      bindEvents();
+      updateResults(true);
+    })();
+  </script>
+</body>
+</html>
